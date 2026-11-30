@@ -1,4 +1,5 @@
 {{- range $name, $svc := .Values.services }}
+{{- if eq (include "shop.enabled" $svc) "true" }}
 {{- $ctx := dict "root" $ "name" $name "svc" $svc }}
 ---
 apiVersion: v1
@@ -14,4 +15,5 @@ spec:
     - name: http
       port: 80
       targetPort: http
+{{- end }}
 {{- end }}

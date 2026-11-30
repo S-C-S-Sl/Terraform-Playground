@@ -1184,6 +1184,16 @@ Umgebungsvariable `ForwardedHeaders__KnownNetworks__0=10.244.0.0/16`); so enthä
 **Probes:** `probes.liveness`/`probes.readiness` je Dienst (HTTP-Pfade). Ohne `probes` prüft Kubernetes nur, ob der
 Port offen ist.
 
+**Dienst ausschalten:** `enabled: false` am Dienst lässt Deployment, Service und Route weg. So ist ein Dienst
+vorbereitet, bevor sein erstes Image existiert (derzeit `pricehistoryservice`). Ohne `enabled` gilt er als
+eingeschaltet. Zum Einschalten `enabled: true` und `tag` setzen und nach `develop` pushen.
+
+**RabbitMQ:** Mit `rabbitmq.secretName` am Dienst setzt das Deployment `RabbitMq__Host`, `RabbitMq__Port`,
+`RabbitMq__VirtualHost`, `RabbitMq__UserName` und `RabbitMq__Password` aus dem Secret, das `platform/rabbitmq` im
+Namespace des Produkts anlegt. Neue Benutzer und Datenbanken (`clients` in `platform/rabbitmq` und
+`platform/mongodb`) entstehen erst nach `bash platform/rabbitmq/install.sh` bzw. `bash
+platform/mongodb/install.sh`.
+
 **Voraussetzungen**
 
 - Das Chart ist nach `develop` **gepusht** – Argo CD liest aus GitHub, nicht aus dem lokalen Arbeitsverzeichnis.

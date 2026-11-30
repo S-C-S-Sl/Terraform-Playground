@@ -47,3 +47,30 @@ services:
         memory: 64Mi
       limits:
         memory: 256Mi
+  # Preishistorie (Repo S-C-S-Sl/PriceHistoryService, CWS-8): empfängt product.created aus RabbitMQ.
+  # Ausgeschaltet, bis das erste Image veröffentlicht ist; sonst bliebe der Pod in ImagePullBackOff
+  # und die Route hätte kein Ziel. Zum Einschalten: enabled auf true und tag auf die GitVersion-Version setzen.
+  pricehistoryservice:
+    enabled: false
+    image: ghcr.io/s-c-s-sl/pricehistoryservice
+    tag: "0.0.0"
+    # Mehrere Pods lesen aus derselben Warteschlange (ADR 0001, Competing Consumers)
+    replicas: 3
+    mongodb:
+      secretName: mongodb-pricehistory-api
+      secretKey: connection-string
+    # Zugang zu RabbitMQ: Secret im Namespace des Produkts, angelegt vom Chart platform/rabbitmq (clients).
+    # Wird als RabbitMq__Host, __Port, __VirtualHost, __UserName und __Password gesetzt.
+    rabbitmq:
+      secretName: rabbitmq-pricehistory-api
+    port: 8080
+    pathPrefix: /api/pricehistory
+    probes:
+      liveness: /health/live
+      readiness: /health/ready
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi

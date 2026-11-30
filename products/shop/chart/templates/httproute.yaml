@@ -18,6 +18,7 @@ spec:
     - {{ .Values.hostname | quote }}
   rules:
     {{- range $name, $svc := .Values.services }}
+    {{- if eq (include "shop.enabled" $svc) "true" }}
     - matches:
         - path:
             type: PathPrefix
@@ -37,4 +38,5 @@ spec:
       backendRefs:
         - name: {{ $name }}
           port: 80
+    {{- end }}
     {{- end }}
