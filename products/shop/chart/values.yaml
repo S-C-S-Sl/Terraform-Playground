@@ -23,7 +23,7 @@ trustedProxyNetworks:
 services:
   catalogservice:
     image: ghcr.io/s-c-s-sl/catalogservice
-    tag: "0.1.0-alpha.2"          # GitVersion-Version aus dem CI des Dienstes (Image aus Repo S-C-S-Sl/CatalogService)
+    tag: "0.1.0-alpha.3"          # GitVersion-Version aus dem CI des Dienstes (Image aus Repo S-C-S-Sl/CatalogService)
     # Das Deployment legt dafür ein ReplicaSet mit dieser Anzahl Pods an.
     # Alle Pods nutzen dieselbe MongoDB (siehe "mongodb"), die Daten sind also für alle gleich.
     replicas: 3
