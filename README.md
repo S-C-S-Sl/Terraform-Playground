@@ -15,6 +15,7 @@ später Konfiguration mit **Ansible** und Cluster-Inhalte mit **Helm**.
 ├── host/                         # Windows-Host (PowerShell)
 │   ├── winrm.ps1                 # einmalig: WinRM für den Terraform-Provider einrichten
 │   ├── Terraform-SetUserEnv.ps1  # pro Sitzung: Zugangsdaten als TF_VAR_* setzen
+│   ├── Import-Env.ps1            # lädt die .env (TF_VAR_*, GHCR_*) in die PowerShell-Sitzung
 │   ├── setup-nat.ps1             # von Terraform aufgerufen: Host-IP + NAT anlegen
 │   └── teardown-nat.ps1          # von Terraform aufgerufen: NAT + Host-IP entfernen
 ├── base-image/                   # Basis-Images bauen (WSL, Bash)
@@ -79,7 +80,6 @@ später Konfiguration mit **Ansible** und Cluster-Inhalte mit **Helm**.
         ├── inventory.tf              # erzeugt ansible/inventory/hosts.yml aus nodes
         ├── outputs.tf
         ├── templates/                # cloud-init: user-data, network-config, meta-data
-        ├── terraform.tfvars.example  # Vorlage für terraform.tfvars (nicht eingecheckt)
         └── .terraform.lock.hcl       # Provider-Version, gehört ins Repo
 ```
 
@@ -336,23 +336,32 @@ Zertifikat prüfen: `ssh-keygen -L -f ~/.ssh/id_ed25519_k8s_lab-cert.pub`
 Direkt aufrufen, **nicht** über `powershell -File`, sonst gehen die Variablen mit dem Kindprozess verloren.
 Die Zugangsdaten werden nicht gespeichert und verschwinden mit dem Schließen des Fensters.
 
-### 6. Variablen festlegen (einmalig)
+### 6. Einstellungen festlegen (einmalig)
 
 ```powershell
-Copy-Item terraform\hyper-v\terraform.tfvars.example terraform\hyper-v\terraform.tfvars
+Copy-Item .env.example .env
 ```
 
-`terraform.tfvars` ist per `.gitignore` ausgeschlossen. Das Repo ist öffentlich, interne Adressen und
-Hashes gehören deshalb nur in diese Datei.
+Alle lokalen Einstellungen stehen in der `.env` im Repo-Root, und nur dort. Eine `terraform.tfvars` gibt es
+nicht. Terraform liest Variablen mit dem Namen `TF_VAR_<Variable>` aus der Umgebung, das Aufbau-Skript lädt
+die `.env` dafür selbst (`host\Import-Env.ps1`). Für ein manuelles `terraform` in derselben Sitzung vorher
+`.\host\Import-Env.ps1` ausführen. Schon gesetzte Umgebungsvariablen haben Vorrang vor der `.env`.
+
+`.env` ist per `.gitignore` ausgeschlossen. Das Repo ist öffentlich, interne Adressen, Hashes und Token
+gehören deshalb nur in diese Datei. `.env.example` ist die eingecheckte Vorlage ohne echte Werte.
+
+Schreibweise: `NAME=Wert`. Werte mit Sonderzeichen (`$`, `\`, Leerzeichen) stehen in einfachen
+Anführungszeichen, Listen in HCL-Schreibweise, z. B. `TF_VAR_dns_servers='["192.0.2.10", "192.0.2.11"]'`.
+Pfade schreibt man mit einfachem Backslash (`TF_VAR_vm_root='D:\Hyper-V\VMs'`).
 
 | Variable | Pflicht | Inhalt |
 |---|---|---|
-| `dns_servers` | ja | DNS-Server des Hosts: `Get-DnsClientServerAddress -AddressFamily IPv4` |
-| `ssh_user_ca_public_key` | ja | Inhalt von `~/.ssh-ca/k8s_lab_user_ca.pub` (WSL: `cat ~/.ssh-ca/k8s_lab_user_ca.pub`) |
-| `base_image_path` | nein | Standard `D:\Hyper-V\images\ubuntu-2404-base.vhdx` |
-| `vm_root` | nein | Standard `D:\Hyper-V\VMs`, pro VM ein Unterordner |
-| `resource_prefix` | nein | Standard leer. Prefix für VM-Namen, VM-Ordner, Switch und NAT (z. B. `dev-` ergibt `dev-cp-1`, `dev-k8s-lab`). Hostnamen, Knotennamen im Cluster und Ansible-Inventory bleiben `cp-1`, `worker-1` usw. Beim Aufbau-Skript per `-Prefix dev-`; zum Abbauen dasselbe Prefix angeben. Eine Änderung bei bestehenden VMs baut sie neu auf. |
-| `console_password_hash` | nein | Notfall-Login an der Hyper-V-Konsole, siehe unten |
+| `TF_VAR_dns_servers` | ja | DNS-Server des Hosts: `Get-DnsClientServerAddress -AddressFamily IPv4` |
+| `TF_VAR_ssh_user_ca_public_key` | ja | Inhalt von `~/.ssh-ca/k8s_lab_user_ca.pub` (WSL: `cat ~/.ssh-ca/k8s_lab_user_ca.pub`) |
+| `TF_VAR_base_image_path` | nein | Standard `D:\Hyper-V\images\ubuntu-2404-base.vhdx` |
+| `TF_VAR_vm_root` | nein | Standard `D:\Hyper-V\VMs`, pro VM ein Unterordner |
+| `TF_VAR_resource_prefix` | nein | Standard leer. Prefix für VM-Namen, VM-Ordner, Hostnamen, Switch und NAT (z. B. `dev-` ergibt VM, Hostname und Knoten `dev-cp-1`, `dev-worker-1`, Switch `dev-k8s-lab`). Hostname, Knotenname und Inventory sind immer kleingeschrieben (Prefix `MSED22C1-` ergibt Knoten `msed22c1-cp-1`, die VM in Hyper-V heißt weiter `MSED22C1-cp-1`). Auch das Ansible-Inventory führt die Namen mit Prefix; die Keys in `nodes.tf` bleiben `cp-1`, `worker-1` usw. Erlaubt sind Buchstaben, Ziffern und `-`; Hostname höchstens 63 Zeichen. Beim Aufbau-Skript per `-Prefix dev-` (hat Vorrang vor der `.env`); zum Abbauen dasselbe Prefix angeben. Eine Änderung bei bestehenden VMs baut sie neu auf. |
+| `TF_VAR_console_password_hash` | nein | Notfall-Login an der Hyper-V-Konsole, siehe unten |
 
 Die VMs selbst stehen in `terraform/hyper-v/nodes.tf` im Block `locals`:
 
@@ -381,10 +390,10 @@ sudo apt install -y whois     # enthält mkpasswd
 mkpasswd -m sha-512
 ```
 
-Den Hash (beginnt mit `$6$`) in `terraform.tfvars` eintragen:
+Den Hash (beginnt mit `$6$`) in der `.env` eintragen, in einfachen Anführungszeichen:
 
-```hcl
-console_password_hash = "$6$..."
+```
+TF_VAR_console_password_hash='$6$...'
 ```
 
 - SSH-Login per Passwort bleibt abgeschaltet (`ssh_pwauth: false`), das Passwort gilt nur an der Konsole.
@@ -1180,8 +1189,9 @@ Port offen ist.
 - Das Chart ist nach `develop` **gepusht** – Argo CD liest aus GitHub, nicht aus dem lokalen Arbeitsverzeichnis.
 - Das Paket auf ghcr.io ist **privat**. Der Cluster holt es mit dem Pull-Secret `ghcr-pull` im Namespace `shop`
   (`imagePullSecrets` im Chart). Das Secret enthält Zugangsdaten und liegt deshalb nicht im Repo, sondern wird
-  vorab angelegt: `bash platform/registry/ghcr-pull-secret.sh` (fragt GitHub-Benutzer und ein Token mit dem
-  Recht `read:packages` ab; alternativ `GHCR_USER`/`GHCR_TOKEN` setzen). Das Aufbau-Skript ruft es vor der
+  vorab angelegt: `bash platform/registry/ghcr-pull-secret.sh` (liest `GHCR_USER` und `GHCR_TOKEN` aus der
+  Umgebung oder der `.env`, sonst fragt es nach; das Token ist ein klassisches PAT mit dem Recht `read:packages`,
+  ghcr.io akzeptiert keine fein granularen Tokens). Das Aufbau-Skript ruft es vor der
   Application `shop` auf. Prüfen: `kubectl -n shop get secret ghcr-pull`; bei `ImagePullBackOff` zeigt
   `kubectl -n shop describe pod` den Grund.
 - War `shop` vorher per Helm installiert: `helm -n shop uninstall shop` (keine Übernahme).
@@ -1269,7 +1279,7 @@ die meiste Zeit davon Paket- und Image-Downloads (nicht ohne Unterbrechungen gem
 | WinRM-Konfiguration | Windows-Host |
 | Basis-Image | `base_image_path` |
 | SSH-CA und Benutzerschlüssel | WSL `~/.ssh-ca`, `~/.ssh` |
-| `terraform.tfvars`, Werkzeuge in WSL, `.wslconfig` | lokal |
+| `.env`, Werkzeuge in WSL, `.wslconfig` | lokal |
 
 **Wird neu erzeugt:** VMs, Disks, cloud-init-ISOs, Ansible-Inventory, Cluster (neue Zertifikate, neue
 kubeconfig), Host-Schlüssel der VMs.
