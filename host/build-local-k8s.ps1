@@ -20,7 +20,7 @@
 .PARAMETER Prefix
     Optionales Prefix für die Hyper-V-Resourcen (VM-Namen, VM-Ordner, Switch, NAT), z. B. "dev-".
     Wird als TF_VAR_resource_prefix an Terraform gegeben. Für "down" dasselbe Prefix wie beim Aufbau angeben.
-    Ohne Angabe gilt ein bereits gesetztes TF_VAR_resource_prefix bzw. terraform.tfvars.
+    Ohne Angabe gilt ein bereits gesetztes TF_VAR_resource_prefix bzw. der Wert aus der .env.
 
 .PARAMETER Distro
     WSL-Distribution mit Ansible, kubectl, Helm und den SSH-Schlüsseln.
@@ -47,6 +47,9 @@ $TerraformDir = Join-Path $RepoRoot 'terraform\hyper-v'
 
 # Prefix für die Hyper-V-Resourcen an Terraform durchreichen (gilt für alle terraform-Aufrufe, auch destroy)
 if ($PSBoundParameters.ContainsKey('Prefix')) { $env:TF_VAR_resource_prefix = $Prefix }
+
+# Einstellungen aus der .env (TF_VAR_* für Terraform, GHCR_* für das Pull-Secret); bereits gesetzte Variablen und -Prefix haben Vorrang
+& (Join-Path $PSScriptRoot 'Import-Env.ps1')
 
 # --- Hilfsfunktionen -----------------------------------------------------------------------
 
@@ -126,7 +129,6 @@ function Test-Prerequisites {
             [Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $isAdmin) { throw 'Bitte in einer Admin-PowerShell ausführen (Terraform legt NAT an bzw. entfernt es).' }
     if (-not (Get-Command terraform -ErrorAction SilentlyContinue)) { throw 'terraform nicht gefunden.' }
-    if (-not (Test-Path (Join-Path $TerraformDir 'terraform.tfvars'))) { throw 'terraform\hyper-v\terraform.tfvars fehlt (siehe terraform.tfvars.example).' }
     $distros = (& wsl.exe -l -q) -replace "`0", '' | Where-Object { $_ }
     if ($distros -notcontains $Distro) { throw "WSL-Distribution '$Distro' nicht gefunden." }
     if ((Get-Service WinRM).Status -ne 'Running') { throw 'Dienst WinRM läuft nicht (siehe host\winrm.ps1).' }

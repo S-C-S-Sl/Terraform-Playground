@@ -2,9 +2,11 @@
 .terraform/
 *.tfstate
 *.tfstate.*
-*.tfvars
-!*.tfvars.example
 crash.log
+
+# Lokale Einstellungen und Zugangsdaten (Vorlage: .env.example)
+.env
+!.env.example
 
 # Images
 images/
