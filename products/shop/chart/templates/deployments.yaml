@@ -41,6 +41,34 @@ spec:
                   name: {{ .secretName }}
                   key: {{ .secretKey }}
             {{- end }}
+            {{- with $svc.rabbitmq }}
+            # Zugangsdaten aus dem Secret, das platform/rabbitmq im Namespace des Produkts anlegt
+            - name: RabbitMq__Host
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: host
+            - name: RabbitMq__Port
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: port
+            - name: RabbitMq__VirtualHost
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: vhost
+            - name: RabbitMq__UserName
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: username
+            - name: RabbitMq__Password
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: password
+            {{- end }}
           {{- $probes := $svc.probes | default dict }}
           readinessProbe:
             {{- include "shop.probe" (dict "path" $probes.readiness) | nindent 12 }}

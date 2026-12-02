@@ -23,6 +23,9 @@ clients:
   - name: orders-api
     namespace: shop
     database: orders
+  - name: pricehistory-api
+    namespace: shop
+    database: pricehistory
 
 persistence:
   size: 5Gi

@@ -24,6 +24,9 @@ clients:
   - name: orders-api
     namespace: shop
     vhost: shop
+  - name: pricehistory-api
+    namespace: shop
+    vhost: shop
 
 # Management-UI über das Gateway veröffentlichen (Komfort, nicht nötig für den Betrieb).
 # RabbitMQ selbst braucht kein Gateway: Anwendungen verbinden sich im Cluster über den

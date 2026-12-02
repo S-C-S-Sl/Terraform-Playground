@@ -47,3 +47,23 @@ services:
         memory: 64Mi
       limits:
         memory: 256Mi
+  pricehistoryservice:
+    image: ghcr.io/s-c-s-sl/pricehistoryservice
+    tag: "0.1.0-alpha.2"
+    replicas: 3
+    mongodb:
+      secretName: mongodb-pricehistory-api
+      secretKey: connection-string
+    rabbitmq:
+      secretName: rabbitmq-pricehistory-api
+    port: 8080
+    pathPrefix: /api/pricehistory
+    probes:
+      liveness: /health/live
+      readiness: /health/ready
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
