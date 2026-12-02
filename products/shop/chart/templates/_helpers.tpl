@@ -23,8 +23,3 @@ tcpSocket:
   port: http
 {{- end -}}
 {{- end -}}
-
-{{/* Ist der Dienst eingeschaltet? Ohne "enabled" gilt er als eingeschaltet. Aufruf mit dem Dienst-Eintrag */}}
-{{- define "shop.enabled" -}}
-{{- if hasKey . "enabled" -}}{{ .enabled }}{{- else -}}true{{- end -}}
-{{- end -}}
