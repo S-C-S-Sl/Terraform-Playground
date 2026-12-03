@@ -898,10 +898,10 @@ Secret im eigenen Namespace vor:
 | RabbitMQ | `{ name: catalog-api, namespace: shop, vhost: shop }` | `rabbitmq-catalog-api`: `host`, `port`, `vhost`, `username`, `password` |
 | MongoDB | `{ name: catalog-api, namespace: shop, database: catalog }` | `mongodb-catalog-api`: `username`, `password`, `database`, `connection-string` |
 
-Die Passwörter entstehen zufällig beim ersten Install, liegen im Verwaltungs-Secret im Namespace der
+Die Passwörter entstehen zufällig beim ersten Lauf, liegen im Verwaltungs-Secret im Namespace der
 Infrastruktur und werden bei jedem Update von dort übernommen. Ein zweites Produkt ist ein weiterer Eintrag in
-`clients` (und bei RabbitMQ in `vhosts`). Die Produkt-Namespaces legt das jeweilige `install.sh` an, falls sie
-fehlen – nicht das Chart, damit ein `helm uninstall` sie nicht mitlöscht.
+`clients` (und bei RabbitMQ in `vhosts`). Bei RabbitMQ erzeugt ein Job des Charts Secrets und fehlende
+Produkt-Namespaces im Cluster; bei MongoDB legt das `install.sh` die Namespaces an und das Chart die Secrets.
 
 **Umzug vom bisherigen Namespace `demo`** (falls RabbitMQ/MongoDB dort installiert waren):
 
@@ -920,8 +920,7 @@ Bereitgestellt über ein **eigenes Helm-Chart** (`platform/rabbitmq/chart`) mit 
 | Datei | Inhalt |
 |---|---|
 | `values.yaml` | Image, Administrator, `vhosts`, `clients` (Dienste), Management-UI, Ressourcen |
-| `templates/secret.yaml` | Verwaltungs-Secret: Administrator und Passwörter der Dienste |
-| `templates/client-secrets.yaml` | je Dienst ein Secret `rabbitmq-<dienst>` im Namespace des Dienstes |
+| `templates/provisioner.yaml` | Job vor dem Broker: legt das Verwaltungs-Secret (Administrator, Passwörter der Dienste) und je Dienst ein Secret `rabbitmq-<dienst>` im Namespace des Dienstes an, falls sie fehlen; überschreibt nie |
 | `templates/configmap-setup.yaml` | Einrichtungsskript `setup.sh`: vhosts, Benutzer der Dienste, Rechte |
 | `templates/deployment.yaml` | ein Broker, `Recreate`, Probes; Startbefehl führt `setup.sh` im Hintergrund aus |
 | `templates/service.yaml` | AMQP (5672) und Management-UI (15672), nur im Cluster |

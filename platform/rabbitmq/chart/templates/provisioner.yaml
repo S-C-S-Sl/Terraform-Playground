@@ -1,0 +1,137 @@
+{{- /* Legt Verwaltungs-Secret und Client-Secrets an, wenn sie fehlen, und überschreibt nie etwas.
+       Läuft vor dem Broker (Argo CD: PreSync, Helm: pre-install und pre-upgrade). */ -}}
+{{- $name := printf "%s-provisioner" (include "rabbitmq.fullname" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "rabbitmq.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-2"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-2"
+    helm.sh/hook-delete-policy: before-hook-creation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace $name }}
+  labels:
+    {{- include "rabbitmq.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-2"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-2"
+    helm.sh/hook-delete-policy: before-hook-creation
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace $name }}
+  labels:
+    {{- include "rabbitmq.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-2"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-2"
+    helm.sh/hook-delete-policy: before-hook-creation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ printf "%s-%s" .Release.Namespace $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "rabbitmq.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rabbitmq-provisioner
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}
+      containers:
+        - name: provisioner
+          image: "{{ .Values.provisioner.image.repository }}:{{ .Values.provisioner.image.tag }}"
+          env:
+            - name: MANAGEMENT_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: MANAGEMENT_SECRET
+              value: {{ include "rabbitmq.fullname" . | quote }}
+            - name: ADMIN_USERNAME
+              value: {{ .Values.auth.username | quote }}
+            - name: BROKER_HOST
+              value: {{ include "rabbitmq.host" . | quote }}
+            - name: INSTANCE
+              value: {{ .Release.Name | quote }}
+            - name: CLIENTS
+              value: {{ include "rabbitmq.provisionerClients" . | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              generate() { head -c 512 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 24; }
+              label() { kubectl -n "$1" label secret "$2" "app.kubernetes.io/instance=$INSTANCE" "app.kubernetes.io/component=client-credentials" --overwrite >/dev/null; }
+
+              if ! kubectl -n "$MANAGEMENT_NAMESPACE" get secret "$MANAGEMENT_SECRET" >/dev/null 2>&1; then
+                kubectl -n "$MANAGEMENT_NAMESPACE" create secret generic "$MANAGEMENT_SECRET" \
+                  --from-literal=username="$ADMIN_USERNAME" --from-literal=password="$(generate)"
+                echo "Verwaltungs-Secret angelegt: $MANAGEMENT_NAMESPACE/$MANAGEMENT_SECRET"
+              fi
+
+              for entry in $CLIENTS; do
+                name="${entry%%:*}"; rest="${entry#*:}"; namespace="${rest%%:*}"; vhost="${rest#*:}"
+                key="client-${name}-password"
+
+                password_encoded="$(kubectl -n "$MANAGEMENT_NAMESPACE" get secret "$MANAGEMENT_SECRET" -o "jsonpath={.data['$key']}")"
+                if [ -z "$password_encoded" ]; then
+                  kubectl -n "$MANAGEMENT_NAMESPACE" patch secret "$MANAGEMENT_SECRET" --type merge \
+                    -p "{\"stringData\":{\"$key\":\"$(generate)\"}}"
+                  password_encoded="$(kubectl -n "$MANAGEMENT_NAMESPACE" get secret "$MANAGEMENT_SECRET" -o "jsonpath={.data['$key']}")"
+                  echo "Passwort angelegt: $name"
+                fi
+
+                kubectl get namespace "$namespace" >/dev/null 2>&1 || kubectl create namespace "$namespace"
+
+                client_secret="${INSTANCE}-${name}"
+                if ! kubectl -n "$namespace" get secret "$client_secret" >/dev/null 2>&1; then
+                  kubectl -n "$namespace" create secret generic "$client_secret" \
+                    --from-literal=host="$BROKER_HOST" --from-literal=port=5672 --from-literal=vhost="$vhost" \
+                    --from-literal=username="$name" --from-literal=password="$(echo "$password_encoded" | base64 -d)"
+                  label "$namespace" "$client_secret"
+                  echo "Client-Secret angelegt: $namespace/$client_secret"
+                fi
+              done
+              echo "fertig"

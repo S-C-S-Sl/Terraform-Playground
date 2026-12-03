@@ -1,0 +1,29 @@
+# Argo-CD-Application für RabbitMQ: Argo CD hält den Namespace "rabbitmq" auf dem Stand von
+# platform/rabbitmq/chart im Branch develop dieses Repos. Die Zugangsdaten entstehen im Cluster
+# (Job des Charts vor dem Broker), nicht beim Rendern des Charts.
+#
+#   kubectl apply -f platform/argocd/apps/rabbitmq.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rabbitmq
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/S-C-S-Sl/Terraform-Playground.git
+    targetRevision: develop
+    path: platform/rabbitmq/chart
+    helm:
+      releaseName: rabbitmq
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rabbitmq
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
