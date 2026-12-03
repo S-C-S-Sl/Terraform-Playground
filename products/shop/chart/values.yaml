@@ -32,6 +32,10 @@ services:
     mongodb:
       secretName: mongodb-catalog-api
       secretKey: connection-string
+    # Verbindung zu RabbitMQ: Secret im Namespace des Produkts, angelegt vom Chart platform/rabbitmq
+    # (clients). Der Readiness-Endpunkt des Dienstes prüft diese Verbindung.
+    rabbitmq:
+      secretName: rabbitmq-catalog-api
     port: 8080                    # Kestrel im ASP.NET-Image
     pathPrefix: /api/catalog
     # Health-Endpunkte des Dienstes (nur im Cluster erreichbar, nicht über das Gateway):
