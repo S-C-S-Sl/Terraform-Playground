@@ -18,8 +18,6 @@ spec:
       labels:
         {{- include "rabbitmq.labels" . | nindent 8 }}
       annotations:
-        # Neustart, wenn sich die Zugangsdaten ändern
-        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         checksum/setup: {{ include (print $.Template.BasePath "/configmap-setup.yaml") . | sha256sum }}
     spec:
       containers:

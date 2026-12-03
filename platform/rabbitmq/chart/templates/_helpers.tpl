@@ -20,31 +20,16 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{ include "rabbitmq.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
 {{- end -}}
 
-{{/* Passwort eines Dienstes: aus values, sonst aus dem Verwaltungs-Secret, sonst einmal pro
-     Render erzeugt und am Eintrag zwischengespeichert (gleicher Wert in allen Templates). */}}
-{{- define "rabbitmq.clientPassword" -}}
-{{- $key := printf "client-%s-password" .client.name -}}
-{{- if .client.password -}}
-{{- .client.password -}}
-{{- else if (get .old $key) -}}
-{{- get .old $key | b64dec -}}
-{{- else -}}
-{{- if not (hasKey .client "_generated") -}}
-{{- $_ := set .client "_generated" (randAlphaNum 24) -}}
-{{- end -}}
-{{- .client._generated -}}
-{{- end -}}
-{{- end -}}
-
-{{/* Bestehendes Verwaltungs-Secret (Daten) oder leeres dict */}}
-{{- define "rabbitmq.oldSecretData" -}}
-{{- $existing := lookup "v1" "Secret" .Release.Namespace (include "rabbitmq.fullname" .) -}}
-{{- if $existing }}{{ toJson $existing.data }}{{ else }}{}{{ end -}}
-{{- end -}}
-
 {{/* Dienste als "name:vhost name:vhost" für das postStart-Skript */}}
 {{- define "rabbitmq.clientsList" -}}
 {{- $list := list -}}
 {{- range .Values.clients }}{{ $list = append $list (printf "%s:%s" .name .vhost) }}{{ end -}}
+{{- join " " $list -}}
+{{- end -}}
+
+{{/* Dienste als "name:namespace:vhost" für den Provisioner */}}
+{{- define "rabbitmq.provisionerClients" -}}
+{{- $list := list -}}
+{{- range .Values.clients }}{{ $list = append $list (printf "%s:%s:%s" .name .namespace .vhost) }}{{ end -}}
 {{- join " " $list -}}
 {{- end -}}
