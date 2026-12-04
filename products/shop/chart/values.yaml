@@ -53,7 +53,7 @@ services:
         memory: 256Mi
   pricehistoryservice:
     image: ghcr.io/s-c-s-sl/pricehistoryservice
-    tag: "0.1.0-alpha.3"
+    tag: "0.1.0-alpha.4"
     replicas: 3
     mongodb:
       secretName: mongodb-pricehistory-api
