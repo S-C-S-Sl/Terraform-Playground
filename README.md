@@ -1075,8 +1075,7 @@ Volume aus der StorageClass `standard` (`persistence.storageClass`):
 |---|---|
 | `templates/statefulset.yaml` | ein Mitglied, Volume per `volumeClaimTemplates`, Keyfile, WiredTiger-Cache passend zum Limit |
 | `templates/services.yaml` | Headless Service (fester DNS-Name des Mitglieds) und normaler Service |
-| `templates/secret.yaml` | Verwaltungs-Secret im Namespace `mongodb`: Root, Keyfile, Passwörter der Dienste |
-| `templates/client-secrets.yaml` | je Dienst ein Secret `mongodb-<dienst>` im Namespace des Dienstes, mit fertigem `connection-string` |
+| `templates/provisioner.yaml` | Job vor MongoDB: legt das Verwaltungs-Secret im Namespace `mongodb` (Root, Keyfile, Passwörter der Dienste) und je Dienst ein Secret `mongodb-<dienst>` im Namespace des Dienstes mit fertigem `connection-string` an, falls sie fehlen; überschreibt nie |
 | `templates/init-job.yaml` | Helm-Hook nach jedem Install/Upgrade: `rs.initiate` (falls nötig), Benutzer der Dienste anlegen/aktualisieren |
 
 | Entscheidung | Warum |
@@ -1150,8 +1149,11 @@ Hosts-Datei ergänzen (`192.168.250.200  argocd.k8s-lab`), `http://argocd.k8s-la
 dem Passwort oben. Die Chart bringt eigene NetworkPolicies mit; Cilium setzt sie durch – der Server ist für
 Verkehr vom Gateway offen.
 
-**Was Argo CD verwaltet** (derzeit): nur das Produkt `shop`. Plattform-Komponenten (Cilium, Gateway, RabbitMQ,
-MongoDB, NFS-CSI) bleiben bei ihren Skripten; eine Übernahme ist ein späterer Schritt (siehe *Ausblick*).
+**Was Argo CD verwaltet** (derzeit): das Produkt `shop` sowie RabbitMQ und MongoDB (`platform/argocd/apps/`).
+Deren Charts erzeugen keine Passwörter beim Rendern: Ein Job vor dem Start legt Verwaltungs- und Client-Secrets
+im Cluster an, wenn sie fehlen, und überschreibt nie etwas. Die übrigen Plattform-Komponenten (Cilium, Gateway,
+NFS-CSI) bleiben bei ihren Skripten. Auf einem bestehenden Cluster RabbitMQ und MongoDB nicht mit `install.sh`
+aktualisieren: Helm würde die Secrets löschen, die nicht mehr im Chart stehen. Stattdessen die Application anwenden.
 
 ### 21. Produkt `shop` (WSL)
 
@@ -1186,8 +1188,7 @@ Port offen ist.
 **RabbitMQ:** Mit `rabbitmq.secretName` am Dienst setzt das Deployment `RabbitMq__Host`, `RabbitMq__Port`,
 `RabbitMq__VirtualHost`, `RabbitMq__UserName` und `RabbitMq__Password` aus dem Secret, das `platform/rabbitmq` im
 Namespace des Produkts anlegt. Neue Benutzer und Datenbanken (`clients` in `platform/rabbitmq` und
-`platform/mongodb`) entstehen erst nach `bash platform/rabbitmq/install.sh` bzw. `bash
-platform/mongodb/install.sh`.
+`platform/mongodb`) entstehen beim nächsten Abgleich von Argo CD (Jobs vor dem Start von RabbitMQ bzw. MongoDB).
 
 **Voraussetzungen**
 
@@ -1373,10 +1374,10 @@ des neuen Clusters.
 ```bash
 bash platform/envoy-gateway/install.sh
 kubectl apply -f platform/gateway/gateway.yaml
-bash platform/rabbitmq/install.sh
 bash platform/nfs-csi/install.sh
-bash platform/mongodb/install.sh
 bash platform/argocd/install.sh
+kubectl apply -f platform/argocd/apps/rabbitmq.yaml
+kubectl apply -f platform/argocd/apps/mongodb.yaml
 kubectl apply -f platform/argocd/apps/shop.yaml
 ```
 
@@ -1385,7 +1386,7 @@ kubectl apply -f platform/argocd/apps/shop.yaml
 ```bash
 kubectl get pods -A | grep -v -E "Running|Completed"     # nur die Kopfzeile
 kubectl -n gateway get gateway lab                       # 192.168.250.200, PROGRAMMED True
-kubectl -n argocd get application shop                   # Synced, Healthy
+kubectl -n argocd get application                        # rabbitmq, mongodb, shop: Synced, Healthy
 curl -s http://shop.k8s-lab/api/catalog/WeatherForecast  # JSON
 ```
 
@@ -1512,7 +1513,8 @@ das Internet, aber auch das Netz, in dem der Host hängt (z. B. ein Firmennetz).
   (nur im Log sichtbar) – optional eine Prüfung im Chart, die die Installation dann verweigert.
 - [ ] RabbitMQ als Cluster mit 3 Knoten: Volumes aus `standard`, `worker-3`, Chart auf StatefulSet mit Peer Discovery, Erlang-Cookie, Anti-Affinity, PodDisruptionBudget
 - [ ] Argo CD (Schritt 20); Produkt `shop` über Argo CD (Schritt 21), erster Dienst `catalogservice`; weitere Dienste (orders, Frontend) folgen
-- [ ] Argo CD: Plattform-Komponenten übernehmen (vorher Passwörter ohne `lookup` lösen – Argo CD rendert Charts ohne Cluster-Zugriff, `lookup` liefert dort nichts); App-of-Apps statt einzelner `kubectl apply`
+- [x] Argo CD: RabbitMQ und MongoDB übernommen (Passwörter entstehen per Job im Cluster); weitere Plattform-Komponenten folgen
+- [ ] Argo CD: App-of-Apps statt einzelner `kubectl apply`
 - [x] Neuaufbau in einem Durchgang getestet (Variante B, alle Schritte laut *Cluster neu aufbauen*)
 - [ ] Neue VM-Namen
 - [ ] Optional: App of Apps, damit nach Argo CD keine Application mehr von Hand angelegt werden muss

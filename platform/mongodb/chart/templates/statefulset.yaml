@@ -23,9 +23,11 @@ spec:
       initContainers:
         # mongod verlangt ein Keyfile, das nur für den Besitzer lesbar ist (0400).
         # Secret-Volumes gehören root; deshalb als uid 999 in ein emptyDir kopieren.
+        # Das emptyDir überlebt Neustarts der Container; die schreibgeschützte Datei vom ersten Lauf
+        # muss deshalb vorher entfernt werden, sonst scheitert jeder weitere Start.
         - name: keyfile
           image: {{ include "mongodb.image" . }}
-          command: ["bash", "-c", "cp /secret/keyfile /keyfile/keyfile && chmod 400 /keyfile/keyfile"]
+          command: ["bash", "-c", "rm -f /keyfile/keyfile && cp /secret/keyfile /keyfile/keyfile && chmod 400 /keyfile/keyfile"]
           volumeMounts:
             - name: secret
               mountPath: /secret

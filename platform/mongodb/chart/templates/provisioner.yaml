@@ -1,0 +1,137 @@
+{{- /* Legt Verwaltungs-Secret (Administrator, Keyfile) und Client-Secrets an, wenn sie fehlen, und überschreibt nie etwas.
+       Läuft vor MongoDB (Argo CD: PreSync, Helm: pre-install und pre-upgrade). */ -}}
+{{- $name := printf "%s-provisioner" (include "mongodb.fullname" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "mongodb.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-2"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-2"
+    helm.sh/hook-delete-policy: before-hook-creation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace $name }}
+  labels:
+    {{- include "mongodb.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-2"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-2"
+    helm.sh/hook-delete-policy: before-hook-creation
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "patch"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace $name }}
+  labels:
+    {{- include "mongodb.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-2"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-2"
+    helm.sh/hook-delete-policy: before-hook-creation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ printf "%s-%s" .Release.Namespace $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "mongodb.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongodb-provisioner
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}
+      containers:
+        - name: provisioner
+          image: "{{ .Values.provisioner.image.repository }}:{{ .Values.provisioner.image.tag }}"
+          env:
+            - name: MANAGEMENT_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: MANAGEMENT_SECRET
+              value: {{ include "mongodb.fullname" . | quote }}
+            - name: ROOT_USERNAME
+              value: {{ .Values.auth.rootUsername | quote }}
+            - name: MEMBER_HOST
+              value: {{ include "mongodb.memberHost" . | quote }}
+            - name: REPLICA_SET
+              value: {{ .Values.replicaSetName | quote }}
+            - name: INSTANCE
+              value: {{ .Release.Name | quote }}
+            - name: CLIENTS
+              value: {{ include "mongodb.provisionerClients" . | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              generate() { head -c 16384 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c "$1"; }
+              read_key() { kubectl -n "$MANAGEMENT_NAMESPACE" get secret "$MANAGEMENT_SECRET" -o "jsonpath={.data['$1']}"; }
+              ensure_key() {
+                if [ -z "$(read_key "$1")" ]; then
+                  kubectl -n "$MANAGEMENT_NAMESPACE" patch secret "$MANAGEMENT_SECRET" --type merge                     -p "{\"stringData\":{\"$1\":\"$(generate "$2")\"}}"
+                  echo "Eintrag angelegt: $1"
+                fi
+              }
+
+              if ! kubectl -n "$MANAGEMENT_NAMESPACE" get secret "$MANAGEMENT_SECRET" >/dev/null 2>&1; then
+                kubectl -n "$MANAGEMENT_NAMESPACE" create secret generic "$MANAGEMENT_SECRET"                   --from-literal=root-username="$ROOT_USERNAME"
+                echo "Verwaltungs-Secret angelegt: $MANAGEMENT_NAMESPACE/$MANAGEMENT_SECRET"
+              fi
+              ensure_key root-password 24
+              ensure_key keyfile 756
+
+              for entry in $CLIENTS; do
+                name="${entry%%:*}"; rest="${entry#*:}"; namespace="${rest%%:*}"; database="${rest#*:}"
+                ensure_key "client-${name}-password" 24
+
+                kubectl get namespace "$namespace" >/dev/null 2>&1 || kubectl create namespace "$namespace"
+
+                client_secret="${INSTANCE}-${name}"
+                if ! kubectl -n "$namespace" get secret "$client_secret" >/dev/null 2>&1; then
+                  password="$(read_key "client-${name}-password" | base64 -d)"
+                  kubectl -n "$namespace" create secret generic "$client_secret"                     --from-literal=username="$name" --from-literal=password="$password" --from-literal=database="$database"                     --from-literal=connection-string="mongodb://${name}:${password}@${MEMBER_HOST}/${database}?replicaSet=${REPLICA_SET}&authSource=admin"
+                  kubectl -n "$namespace" label secret "$client_secret" "app.kubernetes.io/instance=$INSTANCE" "app.kubernetes.io/component=client-credentials" --overwrite >/dev/null
+                  echo "Client-Secret angelegt: $namespace/$client_secret"
+                fi
+              done
+              echo "fertig"
