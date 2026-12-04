@@ -1,0 +1,30 @@
+# Argo-CD-Application für MongoDB: Argo CD hält den Namespace "mongodb" auf dem Stand von
+# platform/mongodb/chart im Branch develop dieses Repos. Die Zugangsdaten entstehen im Cluster
+# (Job des Charts vor MongoDB), nicht beim Rendern des Charts. Setzt die StorageClass "standard"
+# voraus (platform/nfs-csi).
+#
+#   kubectl apply -f platform/argocd/apps/mongodb.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mongodb
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/S-C-S-Sl/Terraform-Playground.git
+    targetRevision: develop
+    path: platform/mongodb/chart
+    helm:
+      releaseName: mongodb
+      valueFiles:
+        - values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mongodb
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
