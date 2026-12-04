@@ -23,10 +23,10 @@ trustedProxyNetworks:
 services:
   catalogservice:
     image: ghcr.io/s-c-s-sl/catalogservice
-    tag: "0.1.0-alpha.4"          # GitVersion-Version aus dem CI des Dienstes (Image aus Repo S-C-S-Sl/CatalogService)
+    tag: "0.1.0-alpha.5"
     # Das Deployment legt dafür ein ReplicaSet mit dieser Anzahl Pods an.
     # Alle Pods nutzen dieselbe MongoDB (siehe "mongodb"), die Daten sind also für alle gleich.
-    replicas: 3
+    replicas: 5
     # Verbindung zur MongoDB: Secret im Namespace des Produkts, angelegt vom Chart platform/mongodb
     # (clients). Wird als Umgebungsvariable MongoDb__ConnectionString gesetzt (Pflicht im Dienst).
     mongodb:
@@ -53,8 +53,8 @@ services:
         memory: 256Mi
   pricehistoryservice:
     image: ghcr.io/s-c-s-sl/pricehistoryservice
-    tag: "0.1.0-alpha.3"
-    replicas: 3
+    tag: "0.1.0-alpha.4"
+    replicas: 5
     mongodb:
       secretName: mongodb-pricehistory-api
       secretKey: connection-string
