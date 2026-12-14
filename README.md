@@ -23,6 +23,7 @@ später Konfiguration mit **Ansible** und Cluster-Inhalte mit **Helm**.
 ├── ssh/                          # Zugang zu den VMs (WSL, Bash)
 │   └── sign-cert.sh              # pro Sitzung: kurzlebiges SSH-Zertifikat ausstellen
 ├── tools/                        # Hilfsskripte für die WSL-Arbeitsumgebung
+│   ├── get-credentials.sh        # Passwörter der Administratoren abrufen (nur mit gültigem Zertifikat)
 │   ├── install-helm.sh           # Helm installieren/aktualisieren
 │   └── install-k9s.sh            # k9s installieren/aktualisieren
 ├── platform/                     # Cluster-Inhalte per Helm (WSL)
@@ -1390,7 +1391,18 @@ kubectl -n argocd get application                        # rabbitmq, mongodb, sh
 curl -s http://shop.k8s-lab/api/catalog/WeatherForecast  # JSON
 ```
 
-Dazu im Browser `http://rabbitmq.k8s-lab` und `http://argocd.k8s-lab`. **Alle Passwörter sind neu:**
+Dazu im Browser `http://rabbitmq.k8s-lab` und `http://argocd.k8s-lab`. **Alle Passwörter sind neu.**
+
+Benutzer und Passwort der Administratoren liefert ein Skript (WSL, Repo-Root):
+
+```bash
+bash tools/get-credentials.sh all          # oder einzeln: argocd, rabbitmq, mongodb
+```
+
+Das Skript gibt die Werte nur aus, solange das SSH-Zertifikat der Sitzung (Schritt 4) gültig ist. Fehlt es oder ist es
+abgelaufen, bricht es ab. Wer die Zugangsdaten nur kurz bereithalten will, stellt das Zertifikat mit kurzer Dauer aus:
+`bash ssh/sign-cert.sh -a -V 30m`. Das ist eine zeitliche Hürde gegen versehentliches Zeigen, kein Schutz vor jemandem,
+der mit der kubeconfig ohnehin `kubectl` nutzen kann. Dasselbe liefern die einzelnen Befehle:
 
 ```bash
 # RabbitMQ Management-UI (Benutzer admin)
