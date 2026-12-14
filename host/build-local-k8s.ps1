@@ -207,18 +207,18 @@ bash platform/nfs-csi/install.sh
 bash platform/mongodb/install.sh
 '@ } }
 
-    @{ Name = 'Argo CD und Produkt "shop"';
+    @{ Name = 'Argo CD und Area "shop" (Umgebung dev)';
     Run  = { Invoke-Wsl @'
 bash platform/argocd/install.sh
 bash platform/registry/ghcr-pull-secret.sh
-kubectl apply -f platform/argocd/apps/shop.yaml
-echo "Warte auf die Application shop ..."
+kubectl apply -f platform/argocd/apps/shop-dev.yaml
+echo "Warte auf die Application shop-dev ..."
 for i in $(seq 1 30); do
-  status=$(kubectl -n argocd get application shop -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
+  status=$(kubectl -n argocd get application shop-dev -o jsonpath='{.status.sync.status}/{.status.health.status}' 2>/dev/null || true)
   [ "$status" = "Synced/Healthy" ] && break
   sleep 10
 done
-kubectl -n argocd get application shop
+kubectl -n argocd get application shop-dev
 '@ } }
 
     @{ Name = 'Prüfen und Zugangsdaten anzeigen';

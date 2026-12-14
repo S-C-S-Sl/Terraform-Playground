@@ -16,22 +16,17 @@ provisioner:
 
 # Virtuelle Hosts: logische Trennung der Produkte (eigene Exchanges, Queues, Rechte)
 vhosts:
-  - shop
+  - shop-dev
 
-# Zugriffe der Anwendungen: ein Benutzer pro Dienst mit vollen Rechten auf genau seinem vhost.
-# Der Provisioner legt dafür im Namespace des Dienstes ein Secret "rabbitmq-<name>" an
+# Zugriffe der Anwendungen: ein Benutzer pro Area und Umgebung mit vollen Rechten auf genau seinem vhost,
+# alle Dienste der Area teilen ihn sich.
+# Der Provisioner legt dafür im Namespace der Dienste ein Secret "rabbitmq-<name>" an
 # (host, port, vhost, username, password) und erzeugt den Namespace, falls er fehlt.
 # Vorhandene Secrets überschreibt er nie. Entfernte Einträge löschen weder Benutzer noch Secret.
 clients:
-  - name: catalog-api
-    namespace: shop
-    vhost: shop
-  - name: orders-api
-    namespace: shop
-    vhost: shop
-  - name: pricehistory-api
-    namespace: shop
-    vhost: shop
+  - name: shop-dev
+    namespace: shop-dev
+    vhost: shop-dev
 
 # Management-UI über das Gateway veröffentlichen (Komfort, nicht nötig für den Betrieb).
 # RabbitMQ selbst braucht kein Gateway: Anwendungen verbinden sich im Cluster über den

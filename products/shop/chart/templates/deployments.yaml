@@ -40,6 +40,15 @@ spec:
                 secretKeyRef:
                   name: {{ .secretName }}
                   key: {{ .secretKey }}
+            - name: MongoDb__DatabaseName
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: database
+            {{- range $collection, $collectionName := .collections }}
+            - name: {{ printf "MongoDb__%s" $collection }}
+              value: {{ $collectionName | quote }}
+            {{- end }}
             {{- end }}
             {{- with $svc.rabbitmq }}
             # Zugangsdaten aus dem Secret, das platform/rabbitmq im Namespace des Produkts anlegt
