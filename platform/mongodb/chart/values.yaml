@@ -18,20 +18,17 @@ provisioner:
     repository: alpine/k8s
     tag: "1.37.3"
 
-# Zugriffe der Anwendungen: ein Benutzer pro Dienst mit readWrite auf genau seiner Datenbank.
+# Zugriffe der Anwendungen: ein Benutzer pro Dienst und Umgebung mit readWrite auf genau seiner Datenbank.
 # Der Provisioner legt dafür im Namespace des Dienstes ein Secret "mongodb-<name>" an
 # (username, password, database, connection-string) und erzeugt den Namespace, falls er fehlt.
 # Vorhandene Secrets überschreibt er nie. Entfernte Einträge löschen weder Benutzer noch Secret.
 clients:
-  - name: catalog-api
-    namespace: shop
-    database: catalog
-  - name: orders-api
-    namespace: shop
-    database: orders
-  - name: pricehistory-api
-    namespace: shop
-    database: pricehistory
+  - name: shop-catalogservice-dev
+    namespace: shop-dev
+    database: shop-catalogservice-dev
+  - name: shop-pricehistoryservice-dev
+    namespace: shop-dev
+    database: shop-pricehistoryservice-dev
 
 persistence:
   size: 5Gi

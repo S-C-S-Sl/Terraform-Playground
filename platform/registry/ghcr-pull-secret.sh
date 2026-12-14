@@ -7,11 +7,11 @@
 #
 #   bash platform/registry/ghcr-pull-secret.sh                 # GHCR_USER/GHCR_TOKEN aus der .env, sonst Abfrage
 #   GHCR_USER=name GHCR_TOKEN=... bash platform/registry/ghcr-pull-secret.sh
-#   NAMESPACE=shop SECRET_NAME=ghcr-pull bash platform/registry/ghcr-pull-secret.sh
+#   NAMESPACE=shop-dev SECRET_NAME=ghcr-pull bash platform/registry/ghcr-pull-secret.sh
 # Reihenfolge: Umgebungsvariable, dann .env im Repo-Root, dann Abfrage.
 set -euo pipefail
 
-NAMESPACE="${NAMESPACE:-shop}"
+NAMESPACE="${NAMESPACE:-shop-dev}"
 SECRET_NAME="${SECRET_NAME:-ghcr-pull}"
 
 command -v kubectl >/dev/null || { echo "kubectl fehlt (siehe README, Werkzeuge in WSL)" >&2; exit 1; }

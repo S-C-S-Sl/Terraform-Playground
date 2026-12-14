@@ -40,7 +40,7 @@ später Konfiguration mit **Ansible** und Cluster-Inhalte mit **Helm**.
 │   ├── argocd/                   # Argo CD (GitOps) + Applications unter apps/
 │   │   ├── values.yaml
 │   │   ├── install.sh
-│   │   └── apps/shop.yaml
+│   │   └── apps/shop-dev.yaml
 │   ├── nfs-csi/                  # NFS-CSI-Treiber + StorageClass "standard" (dynamisch)
 │   │   ├── values.yaml
 │   │   └── install.sh
@@ -878,14 +878,14 @@ Aufräumen: `kubectl delete -f examples/demo/demo.yaml`.
 
 | Namespace | Inhalt | Wem gehört er |
 |---|---|---|
-| `shop` | Dienste des Produkts (catalog-api, orders-api, Frontend) | dem Produkt |
-| `rabbitmq` | RabbitMQ, ein vhost pro Produkt (`shop`), ein Benutzer pro Dienst | der Plattform, von mehreren Produkten nutzbar |
-| `mongodb` | MongoDB, eine Datenbank und ein Benutzer pro Dienst | der Plattform, von mehreren Produkten nutzbar |
+| `shop-dev` | Dienste der Area `shop` in der Umgebung dev | der Area |
+| `rabbitmq` | RabbitMQ, ein vhost und ein Benutzer pro Area und Umgebung (`shop-dev`) | der Plattform, von mehreren Produkten nutzbar |
+| `mongodb` | MongoDB, eine Datenbank und ein Benutzer pro Dienst und Umgebung | der Plattform, von mehreren Produkten nutzbar |
 | `gateway`, `envoy-gateway-system`, `kube-system` | Gateway, Controller, Cilium, NFS-CSI | der Plattform |
 
 **Modell "geteilte Plattform"**: Ein MongoDB und ein RabbitMQ dienen allen Produkten; getrennt wird logisch –
 MongoDB über eigene Datenbanken und Benutzer, RabbitMQ über eigene vhosts und Benutzer. Jeder Dienst besitzt
-seine Daten (`catalog-api` darf nur `catalog` lesen/schreiben), ohne eigene Server-Instanz. Die Alternative –
+seine Daten (`shop-catalogservice-dev` darf nur die Datenbank `shop-catalogservice-dev` lesen/schreiben), ohne eigene Server-Instanz. Die Alternative –
 eigene Instanzen je Produkt – bringt mehr Unabhängigkeit (Versionen, Wartung, Last) für mehr Betriebsaufwand.
 
 **Zugangsdaten über Namespace-Grenzen**: Pods lesen Secrets nur im eigenen Namespace. Deshalb legt jedes
@@ -895,8 +895,8 @@ Secret im eigenen Namespace vor:
 
 | Infrastruktur | Eintrag in `values.yaml` | Secret im Namespace des Dienstes |
 |---|---|---|
-| RabbitMQ | `{ name: catalog-api, namespace: shop, vhost: shop }` | `rabbitmq-catalog-api`: `host`, `port`, `vhost`, `username`, `password` |
-| MongoDB | `{ name: catalog-api, namespace: shop, database: catalog }` | `mongodb-catalog-api`: `username`, `password`, `database`, `connection-string` |
+| RabbitMQ | `{ name: shop-dev, namespace: shop-dev, vhost: shop-dev }` | `rabbitmq-shop-dev`: `host`, `port`, `vhost`, `username`, `password` |
+| MongoDB | `{ name: shop-catalogservice-dev, namespace: shop-dev, database: shop-catalogservice-dev }` | `mongodb-shop-catalogservice-dev`: `username`, `password`, `database`, `connection-string` |
 
 Die Passwörter entstehen zufällig beim ersten Lauf, liegen im Verwaltungs-Secret im Namespace der
 Infrastruktur und werden bei jedem Update von dort übernommen. Ein zweites Produkt ist ein weiterer Eintrag in
@@ -957,26 +957,26 @@ nur Komfort für die Management-UI: Ist Envoy Gateway installiert (Schritt 17), 
 ```bash
 bash platform/rabbitmq/install.sh
 kubectl -n rabbitmq get pods,svc,httproute
-kubectl -n shop get secret rabbitmq-catalog-api rabbitmq-orders-api
-kubectl -n rabbitmq exec deploy/rabbitmq -- rabbitmqctl list_permissions -p shop
+kubectl -n shop-dev get secret rabbitmq-shop-dev
+kubectl -n rabbitmq exec deploy/rabbitmq -- rabbitmqctl list_permissions -p shop-dev
 ```
 
 **Management-UI** über das Gateway: Hosts-Datei ergänzen (`192.168.250.200  rabbitmq.k8s-lab`), `http://rabbitmq.k8s-lab`
 öffnen, mit dem Administrator anmelden. Ohne Gateway: `kubectl -n rabbitmq port-forward svc/rabbitmq 15672:15672`,
 dann `http://localhost:15672`. Route abschalten: `--set management.httpRoute.enabled=false`.
 
-**Dienst anbinden** (Ausschnitt eines Deployments im Namespace `shop`):
+**Dienst anbinden** (Ausschnitt eines Deployments im Namespace `shop-dev`):
 
 ```yaml
 env:
   - name: RabbitMQ__Host
-    valueFrom: { secretKeyRef: { name: rabbitmq-catalog-api, key: host } }
+    valueFrom: { secretKeyRef: { name: rabbitmq-shop-dev, key: host } }
   - name: RabbitMQ__VirtualHost
-    valueFrom: { secretKeyRef: { name: rabbitmq-catalog-api, key: vhost } }
+    valueFrom: { secretKeyRef: { name: rabbitmq-shop-dev, key: vhost } }
   - name: RabbitMQ__Username
-    valueFrom: { secretKeyRef: { name: rabbitmq-catalog-api, key: username } }
+    valueFrom: { secretKeyRef: { name: rabbitmq-shop-dev, key: username } }
   - name: RabbitMQ__Password
-    valueFrom: { secretKeyRef: { name: rabbitmq-catalog-api, key: password } }
+    valueFrom: { secretKeyRef: { name: rabbitmq-shop-dev, key: password } }
 ```
 
 Zugangsdaten anzeigen: `helm -n rabbitmq get notes rabbitmq`. Chart ohne Cluster prüfen:
@@ -1088,7 +1088,7 @@ Volume aus der StorageClass `standard` (`persistence.storageClass`):
 ```bash
 bash platform/mongodb/install.sh
 kubectl -n mongodb get statefulset,pod,pvc -l app.kubernetes.io/instance=mongodb
-kubectl -n shop get secret mongodb-catalog-api mongodb-orders-api
+kubectl -n shop-dev get secret mongodb-shop-catalogservice-dev mongodb-shop-pricehistoryservice-dev
 ```
 
 `install.sh` prüft vorher, ob die StorageClass `standard` existiert, und wartet (`--wait`), bis MongoDB bereit
@@ -1110,7 +1110,7 @@ env:
   - name: MongoDb__ConnectionString   # so liest ihn der catalogservice (Pflicht)
     valueFrom:
       secretKeyRef:
-        name: mongodb-catalog-api
+        name: mongodb-shop-catalogservice-dev
         key: connection-string
 ```
 
@@ -1119,8 +1119,8 @@ weil der Name des Mitglieds nur im Cluster auflösbar ist:
 
 ```bash
 kubectl -n mongodb port-forward svc/mongodb 27017:27017
-# mongodb://catalog-api:<passwort>@localhost:27017/catalog?directConnection=true&authSource=admin
-kubectl -n shop get secret mongodb-catalog-api -o jsonpath='{.data.password}' | base64 -d; echo
+# mongodb://shop-catalogservice-dev:<passwort>@localhost:27017/shop-catalogservice-dev?directConnection=true&authSource=admin
+kubectl -n shop-dev get secret mongodb-shop-catalogservice-dev -o jsonpath='{.data.password}' | base64 -d; echo
 ```
 
 **Daten bleiben erhalten** – auch über `helm uninstall` hinweg (Helm löscht die PVCs eines StatefulSets nicht)
@@ -1166,7 +1166,7 @@ Version per GitVersion, Registry ghcr.io). Hier liegt nur das **Helm-Chart des P
 | `values.yaml` | Hostname (`shop.k8s-lab`), Gateway, vertrauenswürdiges Pod-Netz, `services`: je Dienst Image, Tag, Port, Pfad, Probes, Ressourcen |
 | `templates/deployments.yaml`, `templates/services.yaml` | je Dienst ein Deployment und ein ClusterIP-Service |
 | `templates/httproute.yaml` | eine Route für das Produkt, je Dienst eine Regel nach Pfad; der Präfix wird entfernt (`/api/catalog/x` → `/x`) und per `X-Forwarded-Prefix` gemeldet |
-| `platform/argocd/apps/shop.yaml` | Application: Quelle `products/shop/chart` im Branch `develop`, Ziel Namespace `shop`, automatischer Abgleich |
+| `platform/argocd/apps/shop-dev.yaml` | Application: Quelle `products/shop/chart` im Branch `develop`, Ziel Namespace `shop-dev`, automatischer Abgleich |
 
 Derzeitiger Dienst: `catalogservice` (Repo `S-C-S-Sl/CatalogService`), erreichbar unter
 `http://shop.k8s-lab/api/catalog/`:
@@ -1193,19 +1193,19 @@ Namespace des Produkts anlegt. Neue Benutzer und Datenbanken (`clients` in `plat
 **Voraussetzungen**
 
 - Das Chart ist nach `develop` **gepusht** – Argo CD liest aus GitHub, nicht aus dem lokalen Arbeitsverzeichnis.
-- Das Paket auf ghcr.io ist **privat**. Der Cluster holt es mit dem Pull-Secret `ghcr-pull` im Namespace `shop`
+- Das Paket auf ghcr.io ist **privat**. Der Cluster holt es mit dem Pull-Secret `ghcr-pull` im Namespace `shop-dev`
   (`imagePullSecrets` im Chart). Das Secret enthält Zugangsdaten und liegt deshalb nicht im Repo, sondern wird
   vorab angelegt: `bash platform/registry/ghcr-pull-secret.sh` (liest `GHCR_USER` und `GHCR_TOKEN` aus der
   Umgebung oder der `.env`, sonst fragt es nach; das Token ist ein klassisches PAT mit dem Recht `read:packages`,
   ghcr.io akzeptiert keine fein granularen Tokens). Das Aufbau-Skript ruft es vor der
-  Application `shop` auf. Prüfen: `kubectl -n shop get secret ghcr-pull`; bei `ImagePullBackOff` zeigt
-  `kubectl -n shop describe pod` den Grund.
-- War `shop` vorher per Helm installiert: `helm -n shop uninstall shop` (keine Übernahme).
+  Application `shop-dev` auf. Prüfen: `kubectl -n shop-dev get secret ghcr-pull`; bei `ImagePullBackOff` zeigt
+  `kubectl -n shop-dev describe pod` den Grund.
+- War die Area vorher per Helm installiert: `helm -n shop-dev uninstall shop` (keine Übernahme).
 
 ```bash
-kubectl apply -f platform/argocd/apps/shop.yaml
-kubectl -n argocd get application shop                 # SYNC STATUS Synced, HEALTH STATUS Healthy
-kubectl -n shop get deploy,pods,svc,httproute
+kubectl apply -f platform/argocd/apps/shop-dev.yaml
+kubectl -n argocd get application shop-dev                 # SYNC STATUS Synced, HEALTH STATUS Healthy
+kubectl -n shop-dev get deploy,pods,svc,httproute
 curl -s --resolve shop.k8s-lab:80:192.168.250.200 http://shop.k8s-lab/api/catalog/WeatherForecast
 ```
 
@@ -1378,7 +1378,7 @@ bash platform/nfs-csi/install.sh
 bash platform/argocd/install.sh
 kubectl apply -f platform/argocd/apps/rabbitmq.yaml
 kubectl apply -f platform/argocd/apps/mongodb.yaml
-kubectl apply -f platform/argocd/apps/shop.yaml
+kubectl apply -f platform/argocd/apps/shop-dev.yaml
 ```
 
 **5. Prüfen**
@@ -1386,7 +1386,7 @@ kubectl apply -f platform/argocd/apps/shop.yaml
 ```bash
 kubectl get pods -A | grep -v -E "Running|Completed"     # nur die Kopfzeile
 kubectl -n gateway get gateway lab                       # 192.168.250.200, PROGRAMMED True
-kubectl -n argocd get application                        # rabbitmq, mongodb, shop: Synced, Healthy
+kubectl -n argocd get application                        # rabbitmq, mongodb, shop-dev: Synced, Healthy
 curl -s http://shop.k8s-lab/api/catalog/WeatherForecast  # JSON
 ```
 
@@ -1402,10 +1402,10 @@ kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.pas
 # MongoDB-Administrator (Benutzer root), nur für Verwaltung
 kubectl -n mongodb get secret mongodb -o jsonpath='{.data.root-password}' | base64 -d; echo
 
-# Zugänge der Dienste (je Dienst ein Secret im Namespace shop)
-kubectl -n shop get secrets -l app.kubernetes.io/component=client-credentials
-kubectl -n shop get secret rabbitmq-catalog-api -o jsonpath='{.data.password}' | base64 -d; echo
-kubectl -n shop get secret mongodb-catalog-api -o jsonpath='{.data.connection-string}' | base64 -d; echo
+# Zugänge der Dienste (Secrets im Namespace shop-dev)
+kubectl -n shop-dev get secrets -l app.kubernetes.io/component=client-credentials
+kubectl -n shop-dev get secret rabbitmq-shop-dev -o jsonpath='{.data.password}' | base64 -d; echo
+kubectl -n shop-dev get secret mongodb-shop-catalogservice-dev -o jsonpath='{.data.connection-string}' | base64 -d; echo
 ```
 
 Die Route auf dem Windows-Host (`route -p`) und die Hosts-Datei bleiben über den Neuaufbau hinweg bestehen,

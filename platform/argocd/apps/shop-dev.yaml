@@ -1,11 +1,11 @@
-# Argo-CD-Application für das Produkt "shop": Argo CD hält den Namespace "shop" auf dem
-# Stand von products/shop/chart im Branch develop dieses Repos.
+# Argo-CD-Application für die Area "shop" in der Umgebung dev: Argo CD hält den Namespace "shop-dev"
+# auf dem Stand von products/shop/chart im Branch develop dieses Repos.
 #
-#   kubectl apply -f platform/argocd/apps/shop.yaml
+#   kubectl apply -f platform/argocd/apps/shop-dev.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: shop
+  name: shop-dev
   namespace: argocd
 spec:
   project: default
@@ -19,7 +19,7 @@ spec:
         - values.yaml
   destination:
     server: https://kubernetes.default.svc
-    namespace: shop
+    namespace: shop-dev
   syncPolicy:
     # Änderungen im Git automatisch ausrollen; Handänderungen im Cluster zurücksetzen;
     # aus dem Chart entfernte Ressourcen löschen
